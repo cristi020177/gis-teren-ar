@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GIS Teren AR — Limite Cadastrale, Tarlale & Construcții</title>
+  <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+  <style>
+    :root {
+      --bg-dark: #0b1120;
+      --panel: rgba(15, 23, 42, 0.90);
+      --border: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --c-tarla: #f59e0b;
+      --c-imobil: #0ea5e9;
+      --c-constr: #f43f5e;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: var(--bg-dark); color: var(--text); }
+
+    /* Start Screen */
+    #start-screen {
+      position: fixed; inset: 0; z-index: 1000;
+      background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center;
+    }
+    #start-screen h1 { font-size: 1.75rem; color: #38bdf8; margin-bottom: 10px; }
+    #start-screen p { color: #cbd5e1; max-width: 360px; line-height: 1.5; margin-bottom: 24px; font-size: 0.95rem; }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff;
+      border: none; padding: 15px 28px; border-radius: 14px; font-size: 1.05rem; font-weight: 700;
+      cursor: pointer; box-shadow: 0 8px 25px rgba(2, 132, 199, 0.45);
+    }
+    .privacy-note { margin-top: 18px; font-size: 0.78rem; color: var(--muted); max-width: 330px; }
+
+    /* Camera, AR Canvas & Map */
+    #camera-video {
+      position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; display: none;
+    }
+    #ar-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: none;
+    }
+    #ar-overlay {
+      position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; display: none;
+    }
+    #map-container {
+      position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%;
+    }
+
+    /* User GPS Pulsing Marker */
+    .user-dot {
+      width: 18px; height: 18px; background: #0284c7; border: 3px solid #fff;
+      border-radius: 50%; box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.35), 0 0 14px #0284c7;
+    }
+
+    /* Top HUD */
+    .top-hud {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
+      display: flex; flex-direction: column; gap: 7px; pointer-events: none;
+    }
+    .hud-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: auto; }
+    .pill {
+      background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 11px; font-size: 0.78rem; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px; color: var(--text);
+    }
+    .pill.gps-ok { border-color: rgba(34, 197, 94, 0.55); color: #86efac; }
+    .pill.gps-warn { border-color: rgba(245, 158, 11, 0.55); color: #fde047; }
+    .icon-btn {
+      background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 7px 11px; color: var(--text); font-size: 0.82rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    /* Location Banner */
+    #here-banner {
+      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px; padding: 7px 12px; font-size: 0.8rem; pointer-events: auto;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    #here-text { color: #e0f2fe; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Search Bar */
+    .search-box { position: relative; pointer-events: auto; }
+    .search-box input {
+      width: 100%; background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 14px; color: var(--text); font-size: 0.86rem; outline: none;
+    }
+    #search-results {
+      position: absolute; top: 42px; left: 0; right: 0; max-height: 220px; overflow-y: auto;
+      background: #0f172a; border: 1px solid var(--border); border-radius: 12px;
+      display: none; z-index: 30; box-shadow: 0 12px 30px rgba(0,0,0,0.65);
+    }
+    .search-item {
+      padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.85rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* AR Labels */
+    .ar-tag {
+      position: absolute; top: 0; left: 0; will-change: transform;
+      background: rgba(15, 23, 42, 0.88); border-radius: 10px;
+      padding: 4px 9px; font-size: 0.74rem; white-space: nowrap;
+      pointer-events: auto; cursor: pointer; text-align: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+    .ar-tag.tarla { border: 1.5px solid var(--c-tarla); color: #fde68a; }
+    .ar-tag.imobil { border: 1.5px solid var(--c-imobil); color: #bae6fd; }
+    .ar-tag.constr { border: 1.5px solid var(--c-constr); color: #fecdd3; }
+    .ar-tag.target { border: 2px solid #22c55e; background: rgba(6, 78, 59, 0.94); color: #fff; z-index: 10; }
+    .ar-tag small { display: block; font-size: 0.66rem; opacity: 0.88; }
+
+    /* Bottom Mode Switcher */
+    .bottom-bar {
+      position: fixed; bottom: 14px; left: 10px; right: 10px; z-index: 20;
+      display: flex; justify-content: center; gap: 6px;
+    }
+    .mode-btn {
+      flex: 1; max-width: 125px; padding: 10px 6px; border-radius: 13px;
+      background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); color: var(--muted);
+      font-weight: 700; font-size: 0.78rem; cursor: pointer; text-align: center;
+    }
+    .mode-btn.active {
+      background: linear-gradient(135deg, #0284c7, #1d4ed8); color: #fff; border-color: #38bdf8;
+    }
+    .loc-btn {
+      flex: 0 0 auto; padding: 10px 12px; border-radius: 13px;
+      background: rgba(14, 165, 233, 0.22); backdrop-filter: blur(10px);
+      border: 1px solid #38bdf8; color: #e0f2fe;
+      font-weight: 700; font-size: 0.82rem; cursor: pointer;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.74);
+      display: none; align-items: flex-end; justify-content: center; padding: 12px;
+    }
+    .modal-card {
+      width: 100%; max-width: 480px; background: #0f172a;
+      border: 1px solid var(--border); border-radius: 20px; padding: 18px;
+      max-height: 84vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-header h3 { font-size: 1.02rem; }
+    .close-btn { background: rgba(255,255,255,0.1); border: none; color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-weight: bold; }
+
+    .layer-card {
+      background: rgba(30, 41, 59, 0.65); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px; margin-bottom: 10px;
+    }
+    .layer-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .layer-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.9rem; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .layer-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.76rem; color: var(--muted); }
+    .file-label {
+      background: rgba(56, 189, 248, 0.18); border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc; padding: 5px 9px; border-radius: 8px; cursor: pointer; font-weight: 600;
+    }
+    .file-label input { display: none; }
+    .del-layer-btn {
+      background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5; padding: 5px 8px; border-radius: 8px; cursor: pointer; font-weight: 600;
+    }
+
+    .attr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+    .attr-box { background: rgba(30, 41, 59, 0.7); padding: 8px 10px; border-radius: 10px; }
+    .attr-box span { display: block; font-size: 0.7rem; color: var(--muted); }
+    .attr-box strong { font-size: 0.88rem; color: #f1f5f9; }
+    .detail-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .action-btn { flex: 1; padding: 11px; border-radius: 12px; border: none; font-weight: 700; font-size: 0.85rem; cursor: pointer; }
+    .btn-guide { background: #059669; color: #fff; }
+    .btn-gmaps { background: #2563eb; color: #fff; }
+
+    .cal-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.8rem; }
+    .cal-row input[type=range] { width: 100%; margin-top: 5px; }
+  </style>
+</head>
+<body>
+
+  <!-- Start Screen -->
+  <div id="start-screen">
+    <h1>📐 GIS Teren AR</h1>
+    <p>Vizualizează <strong>limitele reale ale parcelelor</strong>, <strong>tarlalele</strong> și <strong>construcțiile</strong> pe Harta/Ortofotoplan 3D și suprapuse peste camera telefonului.</p>
+    <button class="btn-primary" onclick="initApp()">Pornește GPS & Cameră</button>
+    <div class="privacy-note">🔒 100% local în browser: straturile salvate rămân în memoria telefonului tău și nu se transmit nicăieri.</div>
+  </div>
+
+  <!-- Camera, AR Polygon Canvas & Labels -->
+  <video id="camera-video" autoplay playsinline muted></video>
+  <canvas id="ar-canvas"></canvas>
+  <div id="ar-overlay"></div>
+
+  <!-- MapLibre 3D/2D Layer -->
+  <div id="map-container"></div>
+
+  <!-- Top HUD -->
+  <div class="top-hud">
+    <div class="hud-row">
+      <div id="gps-pill" class="pill gps-warn">🛰️ Căutare GPS...</div>
+      <div id="heading-pill" class="pill">🧭 0°</div>
+      <div style="display:flex; gap:5px;">
+        <button id="basemap-btn" class="icon-btn" onclick="toggleBasemap()">🛰️ Satelit</button>
+        <button class="icon-btn" onclick="openLayersModal()">📚 Straturi</button>
+      </div>
+    </div>
+
+    <div id="here-banner">
+      <div id="here-text">📍 Se determină tarlaua / parcela curentă...</div>
+      <button id="clear-target-btn" style="display:none; background:#ef4444; border:none; color:#fff; border-radius:6px; padding:3px 7px; font-size:0.72rem; cursor:pointer;" onclick="clearTarget()">✕ Țintă</button>
+    </div>
+
+    <div class="search-box">
+      <input type="text" id="search-input" placeholder="🔍 Caută Nr. Cadastral, Tarla, Parcelă sau Proprietar..." oninput="handleSearch(this.value)" />
+      <div id="search-results"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Mode Switcher -->
+  <div class="bottom-bar">
+    <button id="btn-mode-map" class="mode-btn active" onclick="setMode('map')">🗺️ Hartă 3D</button>
+    <button id="btn-mode-ar" class="mode-btn" onclick="setMode('ar')">📷 Vedere AR</button>
+    <button id="btn-rotate" class="mode-btn" onclick="toggleAutoRotate()">🧭 Rotație: ON</button>
+    <button class="loc-btn" onclick="centerOnMe()" title="Centrează pe poziția mea GPS">📍 Eu</button>
+  </div>
+
+  <!-- Layers & Settings Modal -->
+  <div id="layers-modal" class="modal-backdrop" onclick="if(event.target===this) closeLayersModal()">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>📚 Manager Straturi GIS (Salvate Local)</h3>
+        <button class="close-btn" onclick="closeLayersModal()">✕</button>
+      </div>
+
+      <div class="layer-card">
+        <div class="layer-top">
+          <div class="layer-title"><span class="dot" style="background:var(--c-tarla)"></span> 1. Tarlale cadastrale</div>
+          <input type="checkbox" id="chk-tarlale" checked onchange="toggleLayerVisibility('tarlale', this.checked)" />
+        </div>
+        <div class="layer-actions">
+          <span id="count-tarlale">0 elemente</span>
+          <div style="display:flex; gap:5px;">
+            <label class="file-label">📂 Încarcă .geojson <input type="file" accept=".geojson,.json" onchange="loadGeoJSONFile(event, 'tarlale')" /></label>
+            <button class="del-layer-btn" onclick="clearSavedLayer('tarlale')" title="Șterge stratul salvat">🗑️</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer-card">
+        <div class="layer-top">
+          <div class="layer-title"><span class="dot" style="background:var(--c-imobil)"></span> 2. Imobile / Parcele</div>
+          <input type="checkbox" id="chk-imobile" checked onchange="toggleLayerVisibility('imobile', this.checked)" />
+        </div>
+        <div class="layer-actions">
+          <span id="count-imobile">0 elemente</span>
+          <div style="display:flex; gap:5px;">
+            <label class="file-label">📂 Încarcă .geojson <input type="file" accept=".geojson,.json" onchange="loadGeoJSONFile(event, 'imobile')" /></label>
+            <button class="del-layer-btn" onclick="clearSavedLayer('imobile')" title="Șterge stratul salvat">🗑️</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="layer-card">
+        <div class="layer-top">
+          <div class="layer-title"><span class="dot" style="background:var(--c-constr)"></span> 3. Construcții</div>
+          <input type="checkbox" id="chk-constructii" checked onchange="toggleLayerVisibility('constructii', this.checked)" />
+        </div>
+        <div class="layer-actions">
+          <span id="count-constructii">0 elemente</span>
+          <div style="display:flex; gap:5px;">
+            <label class="file-label">📂 Încarcă .geojson <input type="file" accept=".geojson,.json" onchange="loadGeoJSONFile(event, 'constructii')" /></label>
+            <button class="del-layer-btn" onclick="clearSavedLayer('constructii')" title="Șterge stratul salvat">🗑️</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-primary" style="width:100%; padding:11px; font-size:0.88rem; margin-top:4px;" onclick="generateDemoAroundMe()">🧪 Generează Date Demo în jurul meu</button>
+
+      <div class="cal-row">
+        <div style="display:flex; justify-content:space-between;">
+          <span>🧭 Calibrare busolă (offset):</span>
+          <strong id="cal-val">0°</strong>
+        </div>
+        <input type="range" min="-45" max="45" value="0" oninput="compassOffset=Number(this.value); document.getElementById('cal-val').textContent=this.value+'°';" />
+      </div>
+
+      <div class="cal-row">
+        <div style="display:flex; justify-content:space-between;">
+          <span>👁️ Înălțime ochi (proiecție limite AR):</span>
+          <strong id="eye-val">1.6 m</strong>
+        </div>
+        <input type="range" min="1.2" max="5.0" step="0.1" value="1.6" oninput="eyeHeight=Number(this.value); document.getElementById('eye-val').textContent=this.value+' m';" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Feature Details Modal -->
+  <div id="detail-modal" class="modal-backdrop" onclick="if(event.target===this) closeDetailModal()">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="detail-title">Fișă Imobil</h3>
+        <button class="close-btn" onclick="closeDetailModal()">✕</button>
+      </div>
+      <div id="detail-body"></div>
+    </div>
+  </div>
+
+  <script>
+    // State & Sensor Smoothing
+    let userPos = { lat: 44.4268, lon: 26.1025, acc: null };
+    let hasGpsFix = false;
+    let mapLoaded = false;
+    let targetHeading = 0, smoothHeading = 0;
+    let targetPitch = 80, smoothPitch = 80;
+    let compassOffset = 0;
+    let eyeHeight = 1.6;
+    let currentMode = 'map';
+    let autoRotateMap = true;
+    let isSatellite = false;
+    let map = null;
+    let userMarker = null;
+    let targetFeature = null;
+    let selectedFeature = null;
+    let arTagElements = {};
+
+    const layersData = {
+      tarlale: { visible: true, features: [], maxArDist: 1500, color: '#f59e0b', fill: 'rgba(245, 158, 11, 0.08)', lineW: 3 },
+      imobile: { visible: true, features: [], maxArDist: 250, color: '#38bdf8', fill: 'rgba(14, 165, 233, 0.16)', lineW: 2.5 },
+      constructii: { visible: true, features: [], maxArDist: 140, color: '#f43f5e', fill: 'rgba(244, 63, 94, 0.32)', lineW: 2.5 }
+    };
+
+    // Persistent Local Storage (IndexedDB) so uploaded GeoJSON layers survive app close/reload
+    const DB_NAME = 'GISTerenAR_DB';
+    const STORE_NAME = 'layers';
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveLayerToDB(key, geojsonObj) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(geojsonObj, key);
+      } catch (e) { console.warn('IndexedDB save error:', e); }
+    }
+
+    async function deleteLayerFromDB(key) {
+      try {
+        const db = await openDB();
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(key);
+      } catch (e) {}
+    }
+
+    async function restoreLayersFromDB() {
+      try {
+        const db = await openDB();
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        ['tarlale', 'imobile', 'constructii'].forEach(key => {
+          const req = store.get(key);
+          req.onsuccess = () => {
+            if (req.result) applyGeoJSONToLayer(req.result, key, false);
+          };
+        });
+      } catch (e) { console.warn('IndexedDB restore error:', e); }
+    }
+
+    function initApp() {
+      document.getElementById('start-screen').style.display = 'none';
+      initMap();
+      startGPS();
+      startSensors();
+    }
+
+    function initMap() {
+      map = new maplibregl.Map({
+        container: 'map-container',
+        style: {
+          version: 8,
+          sources: {
+            osm: {
+              type: 'raster',
+              tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+              tileSize: 256,
+              attribution: '© OpenStreetMap'
+            },
+            esri: {
+              type: 'raster',
+              tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+              tileSize: 256,
+              attribution: '© Esri World Imagery'
+            }
+          },
+          layers: [
+            { id: 'osm-base', type: 'raster', source: 'osm' },
+            { id: 'esri-sat', type: 'raster', source: 'esri', layout: { visibility: 'none' } }
+          ]
+        },
+        center: [userPos.lon, userPos.lat],
+        zoom: 16,
+        pitch: 45
+      });
+
+      map.on('load', async () => {
+        mapLoaded = true;
+        ['tarlale', 'imobile', 'constructii'].forEach(key => {
+          map.addSource(key, { type: 'geojson', data: emptyFC() });
+        });
+
+        map.addLayer({ id: 'tarlale-fill', type: 'fill', source: 'tarlale', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.08 } });
+        map.addLayer({ id: 'tarlale-line', type: 'line', source: 'tarlale', paint: { 'line-color': '#f59e0b', 'line-width': 3 } });
+
+        map.addLayer({ id: 'imobile-fill', type: 'fill', source: 'imobile', paint: { 'fill-color': '#0ea5e9', 'fill-opacity': 0.18 } });
+        map.addLayer({ id: 'imobile-line', type: 'line', source: 'imobile', paint: { 'line-color': '#0284c7', 'line-width': 2.2 } });
+
+        map.addLayer({
+          id: 'constructii-fill', type: 'fill-extrusion', source: 'constructii',
+          paint: { 'fill-extrusion-color': '#f43f5e', 'fill-extrusion-height': 6, 'fill-extrusion-opacity': 0.78 }
+        });
+
+        ['constructii-fill', 'imobile-fill', 'tarlale-fill'].forEach(layerId => {
+          map.on('click', layerId, (e) => {
+            if (e.features && e.features.length > 0) {
+              openFeatureDetail(e.features[0], layerId.split('-')[0]);
+            }
+          });
+        });
+
+        const el = document.createElement('div');
+        el.className = 'user-dot';
+        userMarker = new maplibregl.Marker({ element: el }).setLngLat([userPos.lon, userPos.lat]).addTo(map);
+
+        // Restore previously saved layers from phone storage
+        await restoreLayersFromDB();
+
+        // If GPS already got a fix before map finished loading, fly to user immediately
+        if (hasGpsFix) {
+          centerOnMe();
+        }
+      });
+    }
+
+    function centerOnMe() {
+      if (!map) return;
+      if (userMarker) userMarker.setLngLat([userPos.lon, userPos.lat]);
+      map.flyTo({ center: [userPos.lon, userPos.lat], zoom: 17.5, essential: true });
+    }
+
+    function toggleBasemap() {
+      if (!map) return;
+      isSatellite = !isSatellite;
+      map.setLayoutProperty('esri-sat', 'visibility', isSatellite ? 'visible' : 'none');
+      map.setLayoutProperty('osm-base', 'visibility', isSatellite ? 'none' : 'visible');
+      document.getElementById('basemap-btn').textContent = isSatellite ? '🗺️ Hartă' : '🛰️ Satelit';
+    }
+
+    function emptyFC() { return { type: 'FeatureCollection', features: [] }; }
+
+    function startGPS() {
+      if (!navigator.geolocation) return;
+      let centeredOnce = false;
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          userPos.lat = pos.coords.latitude;
+          userPos.lon = pos.coords.longitude;
+          userPos.acc = Math.round(pos.coords.accuracy);
+          hasGpsFix = true;
+
+          const pill = document.getElementById('gps-pill');
+          pill.className = 'pill gps-ok';
+          pill.textContent = `🛰️ ±${userPos.acc}m`;
+
+          if (userMarker) userMarker.setLngLat([userPos.lon, userPos.lat]);
+          if (!centeredOnce && mapLoaded) {
+            centerOnMe();
+            centeredOnce = true;
+          }
+          updateWhereAmI();
+        },
+        () => {
+          const pill = document.getElementById('gps-pill');
+          pill.className = 'pill gps-warn';
+          pill.textContent = '📍 Activează GPS';
+        },
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+      );
+    }
+
+    function startSensors() {
+      let hasAbsolute = false;
+      const handleOrientation = (e, isAbs) => {
+        if (isAbs) hasAbsolute = true;
+        else if (hasAbsolute) return;
+
+        let rawHeading = null;
+        if (typeof e.webkitCompassHeading === 'number') rawHeading = e.webkitCompassHeading;
+        else if (e.alpha !== null) rawHeading = (360 - e.alpha) % 360;
+
+        if (rawHeading !== null) {
+          targetHeading = (rawHeading + compassOffset + 360) % 360;
+        }
+        if (typeof e.beta === 'number') {
+          targetPitch = Math.max(20, Math.min(130, e.beta));
+        }
+      };
+
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(res => {
+          if (res === 'granted') window.addEventListener('deviceorientation', e => handleOrientation(e, false), true);
+        }).catch(() => {});
+      } else {
+        window.addEventListener('deviceorientationabsolute', e => handleOrientation(e, true), true);
+        window.addEventListener('deviceorientation', e => handleOrientation(e, false), true);
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    function lerpAngle(current, target, factor) {
+      let diff = ((target - current + 540) % 360) - 180;
+      return (current + diff * factor + 360) % 360;
+    }
+
+    async function setMode(mode) {
+      currentMode = mode;
+      document.getElementById('btn-mode-map').classList.toggle('active', mode === 'map');
+      document.getElementById('btn-mode-ar').classList.toggle('active', mode === 'ar');
+
+      const video = document.getElementById('camera-video');
+      const canvas = document.getElementById('ar-canvas');
+      const arOverlay = document.getElementById('ar-overlay');
+      const mapEl = document.getElementById('map-container');
+
+      if (mode === 'ar') {
+        mapEl.style.display = 'none';
+        video.style.display = 'block';
+        canvas.style.display = 'block';
+        arOverlay.style.display = 'block';
+        resizeCanvas();
+        if (!video.srcObject) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+              audio: false
+            });
+            video.srcObject = stream;
+          } catch (err) {
+            alert('Nu s-a putut porni camera. Verifică permisiunile browserului.');
+            setMode('map');
+          }
+        }
+      } else {
+        video.style.display = 'none';
+        canvas.style.display = 'none';
+        arOverlay.style.display = 'none';
+        mapEl.style.display = 'block';
+        if (map) map.resize();
+      }
+    }
+
+    function resizeCanvas() {
+      const c = document.getElementById('ar-canvas');
+      c.width = window.innerWidth * window.devicePixelRatio;
+      c.height = window.innerHeight * window.devicePixelRatio;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function toggleAutoRotate() {
+      autoRotateMap = !autoRotateMap;
+      document.getElementById('btn-rotate').textContent = `🧭 Rotație: ${autoRotateMap ? 'ON' : 'OFF'}`;
+    }
+
+    function loadGeoJSONFile(event, layerKey) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const gj = JSON.parse(e.target.result);
+          applyGeoJSONToLayer(gj, layerKey, true);
+          await saveLayerToDB(layerKey, gj);
+        } catch (err) {
+          alert('Fișier GeoJSON invalid. Exportă stratul în format GeoJSON (EPSG:4326 / WGS84).');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function applyGeoJSONToLayer(gj, layerKey, flyToFeature) {
+      const features = (gj.features || []).map((f, idx) => {
+        const centroid = computeCentroid(f.geometry);
+        return { ...f, _centroid: centroid, _layer: layerKey, _id: `${layerKey}_${idx}` };
+      }).filter(f => f._centroid !== null);
+
+      layersData[layerKey].features = features;
+      document.getElementById(`count-${layerKey}`).textContent = `${features.length} elemente`;
+      rebuildARTags();
+
+      if (map && map.getSource(layerKey)) {
+        map.getSource(layerKey).setData({ type: 'FeatureCollection', features });
+      }
+      // Fly to feature only if user doesn't have GPS fix yet
+      if (flyToFeature && !hasGpsFix && features.length > 0 && map) {
+        map.flyTo({ center: [features[0]._centroid.lon, features[0]._centroid.lat], zoom: 16 });
+      }
+      updateWhereAmI();
+    }
+
+    async function clearSavedLayer(layerKey) {
+      await deleteLayerFromDB(layerKey);
+      layersData[layerKey].features = [];
+      document.getElementById(`count-${layerKey}`).textContent = '0 elemente';
+      rebuildARTags();
+      if (map && map.getSource(layerKey)) {
+        map.getSource(layerKey).setData(emptyFC());
+      }
+      updateWhereAmI();
+    }
+
+    function toggleLayerVisibility(layerKey, isVisible) {
+      layersData[layerKey].visible = isVisible;
+      const vis = isVisible ? 'visible' : 'none';
+      if (!map) return;
+      if (layerKey === 'tarlale') {
+        map.setLayoutProperty('tarlale-fill', 'visibility', vis);
+        map.setLayoutProperty('tarlale-line', 'visibility', vis);
+      } else if (layerKey === 'imobile') {
+        map.setLayoutProperty('imobile-fill', 'visibility', vis);
+        map.setLayoutProperty('imobile-line', 'visibility', vis);
+      } else if (layerKey === 'constructii') {
+        map.setLayoutProperty('constructii-fill', 'visibility', vis);
+      }
+    }
+
+    function rebuildARTags() {
+      const overlay = document.getElementById('ar-overlay');
+      overlay.innerHTML = '';
+      arTagElements = {};
+
+      ['tarlale', 'imobile', 'constructii'].forEach(layerKey => {
+        const cls = layerKey === 'tarlale' ? 'tarla' : (layerKey === 'imobile' ? 'imobil' : 'constr');
+        layersData[layerKey].features.forEach(f => {
+          const div = document.createElement('div');
+          div.className = `ar-tag ${cls}`;
+          div.style.display = 'none';
+          div.onclick = () => selectFeatureById(f._id);
+          overlay.appendChild(div);
+          arTagElements[f._id] = div;
+        });
+      });
+    }
+
+    function projectGroundPoint(lat, lon, w, h, fovH, fovV) {
+      const dist = haversine(userPos.lat, userPos.lon, lat, lon);
+      if (dist < 1 || dist > 3000) return null;
+
+      const az = bearing(userPos.lat, userPos.lon, lat, lon);
+      const dAzRad = (((az - smoothHeading + 540) % 360) - 180) * Math.PI / 180;
+      if (Math.abs(dAzRad) > (fovH * 0.75)) return null;
+
+      const groundAngleRad = -Math.atan2(eyeHeight, dist);
+      const camElevRad = (smoothPitch - 90) * Math.PI / 180;
+      const relElev = groundAngleRad - camElevRad;
+
+      const x = (w / 2) + (Math.tan(dAzRad) / Math.tan(fovH / 2)) * (w / 2);
+      const y = (h / 2) - (Math.tan(relElev) / Math.tan(fovV / 2)) * (h / 2);
+      return { x, y, dist };
+    }
+
+    function drawPolygonRingOnCanvas(ctx, ring, w, h, fovH, fovV, strokeColor, fillColor, lineW) {
+      const pts = [];
+      for (let i = 0; i < ring.length; i++) {
+        const p = projectGroundPoint(ring[i][1], ring[i][0], w, h, fovH, fovV);
+        if (!p) return;
+        pts.push(p);
+      }
+      if (pts.length < 2) return;
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath();
+
+      if (fillColor) {
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+      }
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = lineW;
+      ctx.stroke();
+
+      ctx.fillStyle = strokeColor;
+      pts.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    function renderLoop() {
+      smoothHeading = lerpAngle(smoothHeading, targetHeading, 0.14);
+      smoothPitch = smoothPitch + (targetPitch - smoothPitch) * 0.14;
+
+      document.getElementById('heading-pill').textContent = `🧭 ${Math.round(smoothHeading)}°`;
+      if (autoRotateMap && currentMode === 'map' && map) {
+        map.setBearing(smoothHeading);
+      }
+
+      if (currentMode === 'ar') {
+        const canvas = document.getElementById('ar-canvas');
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const w = window.innerWidth, h = window.innerHeight;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const fovH = 60 * Math.PI / 180;
+        const fovV = fovH * (h / w);
+
+        ['tarlale', 'imobile', 'constructii'].forEach(layerKey => {
+          const layer = layersData[layerKey];
+
+          layer.features.forEach(f => {
+            const tag = arTagElements[f._id];
+            if (!layer.visible) {
+              if (tag) tag.style.display = 'none';
+              return;
+            }
+
+            const dist = haversine(userPos.lat, userPos.lon, f._centroid.lat, f._centroid.lon);
+            const isTarget = targetFeature && targetFeature._id === f._id;
+            if (dist > layer.maxArDist && !isTarget) {
+              if (tag) tag.style.display = 'none';
+              return;
+            }
+
+            const stroke = isTarget ? '#22c55e' : layer.color;
+            const fill = isTarget ? 'rgba(34, 197, 94, 0.25)' : layer.fill;
+            const lw = isTarget ? 4 : layer.lineW;
+
+            if (f.geometry.type === 'Polygon') {
+              drawPolygonRingOnCanvas(ctx, f.geometry.coordinates[0], w, h, fovH, fovV, stroke, fill, lw);
+            } else if (f.geometry.type === 'MultiPolygon') {
+              f.geometry.coordinates.forEach(poly => {
+                drawPolygonRingOnCanvas(ctx, poly[0], w, h, fovH, fovV, stroke, fill, lw);
+              });
+            }
+
+            if (tag) {
+              const proj = projectGroundPoint(f._centroid.lat, f._centroid.lon, w, h, fovH, fovV);
+              if (proj && proj.x > -80 && proj.x < w + 80 && proj.y > 40 && proj.y < h - 40) {
+                const distTxt = dist >= 1000 ? `${(dist/1000).toFixed(1)} km` : `${Math.round(dist)} m`;
+                tag.innerHTML = `<strong>${getFeatureLabel(f, layerKey)}</strong><small>${distTxt}</small>`;
+                tag.classList.toggle('target', Boolean(isTarget));
+                tag.style.display = 'block';
+                tag.style.transform = `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%)`;
+              } else {
+                tag.style.display = 'none';
+              }
+            }
+          });
+        });
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    function computeCentroid(geom) {
+      if (!geom) return null;
+      let coords = [];
+      if (geom.type === 'Point') return { lon: geom.coordinates[0], lat: geom.coordinates[1] };
+      if (geom.type === 'Polygon') coords = geom.coordinates[0];
+      else if (geom.type === 'MultiPolygon') coords = geom.coordinates[0][0];
+      else if (geom.type === 'LineString') coords = geom.coordinates;
+      if (!coords || coords.length === 0) return null;
+      let sumLon = 0, sumLat = 0;
+      coords.forEach(c => { sumLon += c[0]; sumLat += c[1]; });
+      return { lon: sumLon / coords.length, lat: sumLat / coords.length };
+    }
+
+    function pointInRing(lon, lat, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+        const intersect = ((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi + 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function isPointInFeature(lon, lat, geom) {
+      if (!geom) return false;
+      if (geom.type === 'Polygon') return pointInRing(lon, lat, geom.coordinates[0]);
+      if (geom.type === 'MultiPolygon') return geom.coordinates.some(poly => pointInRing(lon, lat, poly[0]));
+      return false;
+    }
+
+    function updateWhereAmI() {
+      const found = [];
+      const t = layersData.tarlale.features.find(f => isPointInFeature(userPos.lon, userPos.lat, f.geometry));
+      if (t) found.push(`Tarla: ${getFeatureLabel(t, 'tarlale')}`);
+
+      const im = layersData.imobile.features.find(f => isPointInFeature(userPos.lon, userPos.lat, f.geometry));
+      if (im) found.push(`Imobil: ${getFeatureLabel(im, 'imobile')}`);
+
+      const c = layersData.constructii.features.find(f => isPointInFeature(userPos.lon, userPos.lat, f.geometry));
+      if (c) found.push(`Constr: ${getFeatureLabel(c, 'constructii')}`);
+
+      const banner = document.getElementById('here-text');
+      if (targetFeature) {
+        const d = Math.round(haversine(userPos.lat, userPos.lon, targetFeature._centroid.lat, targetFeature._centroid.lon));
+        const b = Math.round(bearing(userPos.lat, userPos.lon, targetFeature._centroid.lat, targetFeature._centroid.lon));
+        banner.textContent = `🎯 Țintă: ${getFeatureLabel(targetFeature, targetFeature._layer)} • ${d}m (${b}°)`;
+      } else if (found.length > 0) {
+        banner.textContent = `📍 Ești în: ${found.join(' • ')}`;
+      } else {
+        banner.textContent = '📍 În afara poligoanelor (deschide 📚 Straturi)';
+      }
+    }
+
+    function getFeatureLabel(f, layerKey) {
+      const p = f.properties || {};
+      if (layerKey === 'tarlale') return p.Tarla || p.TARLA || p.Nr_Tarla || p.name || p.nume || 'Tarla';
+      if (layerKey === 'imobile') return p.Nr_Cad || p.NR_CAD || p.CAD || p.Parcela || p.name || p.nume || 'Imobil';
+      if (layerKey === 'constructii') return p.Cod_Constr || p.NR_CONSTR || p.Destinatie || p.name || 'C1';
+      return 'Obiect';
+    }
+
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 6371000, toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function bearing(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
+      const dLon = toRad(lon2 - lon1);
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1))*Math.sin(toRad(lat2)) - Math.sin(toRad(lat1))*Math.cos(toRad(lat2))*Math.cos(dLon);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function handleSearch(q) {
+      const box = document.getElementById('search-results');
+      const term = q.trim().toLowerCase();
+      if (!term) { box.style.display = 'none'; return; }
+
+      const matches = [];
+      ['imobile', 'tarlale', 'constructii'].forEach(layerKey => {
+        layersData[layerKey].features.forEach(f => {
+          if (JSON.stringify(f.properties || {}).toLowerCase().includes(term)) matches.push(f);
+        });
+      });
+
+      box.innerHTML = matches.length === 0
+        ? `<div class="search-item" style="color:var(--muted);">Niciun rezultat pentru "${q}"</div>`
+        : matches.slice(0, 15).map(f => {
+            const d = Math.round(haversine(userPos.lat, userPos.lon, f._centroid.lat, f._centroid.lon));
+            return `<div class="search-item" onclick="selectFeatureById('${f._id}')">
+              <span><strong>${getFeatureLabel(f, f._layer)}</strong> <small style="color:var(--muted);">(${f._layer})</small></span>
+              <span style="color:var(--accent); font-weight:600;">${d} m</span>
+            </div>`;
+          }).join('');
+      box.style.display = 'block';
+    }
+
+    function selectFeatureById(id) {
+      document.getElementById('search-results').style.display = 'none';
+      for (const k of ['tarlale', 'imobile', 'constructii']) {
+        const f = layersData[k].features.find(item => item._id === id);
+        if (f) { openFeatureDetail(f, k); return; }
+      }
+    }
+
+    function openFeatureDetail(f, layerKey) {
+      selectedFeature = f;
+      const props = f.properties || {};
+      document.getElementById('detail-title').textContent = `${layerKey.toUpperCase()}: ${getFeatureLabel(f, layerKey)}`;
+
+      let gridHtml = '<div class="attr-grid">';
+      const keys = Object.keys(props);
+      if (keys.length === 0) gridHtml += `<div class="attr-box"><span>Info</span><strong>Fără atribute</strong></div>`;
+      else keys.forEach(k => { gridHtml += `<div class="attr-box"><span>${k}</span><strong>${props[k]}</strong></div>`; });
+      gridHtml += '</div>';
+
+      const c = f._centroid || computeCentroid(f.geometry);
+      const dist = Math.round(haversine(userPos.lat, userPos.lon, c.lat, c.lon));
+      gridHtml += `<div style="font-size:0.82rem; color:var(--muted);">Distanță până la centroid: <strong>${dist} m</strong></div>
+        <div class="detail-actions">
+          <button class="action-btn btn-guide" onclick="setAsTarget()">🎯 Ghidează-mă în AR</button>
+          <button class="action-btn btn-gmaps" onclick="openGoogleMaps(${c.lat}, ${c.lon})">🗺️ Google Maps</button>
+        </div>`;
+
+      document.getElementById('detail-body').innerHTML = gridHtml;
+      document.getElementById('detail-modal').style.display = 'flex';
+    }
+
+    function setAsTarget() {
+      if (!selectedFeature) return;
+      targetFeature = selectedFeature;
+      if (!targetFeature._centroid) targetFeature._centroid = computeCentroid(targetFeature.geometry);
+      document.getElementById('clear-target-btn').style.display = 'inline-block';
+      closeDetailModal();
+      updateWhereAmI();
+      if (map) map.flyTo({ center: [targetFeature._centroid.lon, targetFeature._centroid.lat], zoom: 18 });
+    }
+
+    function clearTarget() {
+      targetFeature = null;
+      document.getElementById('clear-target-btn').style.display = 'none';
+      updateWhereAmI();
+    }
+
+    function openGoogleMaps(lat, lon) {
+      window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`, '_blank');
+    }
+
+    function openLayersModal() { document.getElementById('layers-modal').style.display = 'flex'; }
+    function closeLayersModal() { document.getElementById('layers-modal').style.display = 'none'; }
+    function closeDetailModal() { document.getElementById('detail-modal').style.display = 'none'; }
+
+    async function generateDemoAroundMe() {
+      const lat = userPos.lat, lon = userPos.lon;
+      const d = 0.0005;
+
+      const tarlaGJ = {
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          properties: { Tarla: 'T 42', Zona: 'Extravilan Nord', Suprafata_ha: '18.4 ha' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[[lon - d*2, lat - d*2], [lon + d*2, lat - d*2], [lon + d*2, lat + d*2], [lon - d*2, lat + d*2], [lon - d*2, lat - d*2]]]
+          }
+        }]
+      };
+
+      const imobileGJ = {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { Nr_Cad: '51201', Tarla: 'T 42', Parcela: 'P 1', Suprafata: '1250 mp', Folosinta: 'CC', Proprietar: 'Popescu Ion' },
+            geometry: { type: 'Polygon', coordinates: [[[lon - d, lat - d], [lon, lat - d], [lon, lat], [lon - d, lat], [lon - d, lat - d]]] }
+          },
+          {
+            type: 'Feature',
+            properties: { Nr_Cad: '51202', Tarla: 'T 42', Parcela: 'P 2', Suprafata: '1420 mp', Folosinta: 'CC', Proprietar: 'Ionescu Maria' },
+            geometry: { type: 'Polygon', coordinates: [[[lon, lat - d], [lon + d, lat - d], [lon + d, lat], [lon, lat], [lon, lat - d]]] }
+          },
+          {
+            type: 'Feature',
+            properties: { Nr_Cad: '51203', Tarla: 'T 42', Parcela: 'P 3', Suprafata: '2100 mp', Folosinta: 'A', Proprietar: 'Domeniul Public UAT' },
+            geometry: { type: 'Polygon', coordinates: [[[lon - d, lat], [lon, lat], [lon, lat + d], [lon - d, lat + d], [lon - d, lat]]] }
+          },
+          {
+            type: 'Feature',
+            properties: { Nr_Cad: '51204', Tarla: 'T 42', Parcela: 'P 4', Suprafata: '980 mp', Folosinta: 'V', Proprietar: 'Georgescu Vasile' },
+            geometry: { type: 'Polygon', coordinates: [[[lon, lat], [lon + d, lat], [lon + d, lat + d], [lon, lat + d], [lon, lat]]] }
+          }
+        ]
+      };
+
+      const b = d * 0.38;
+      const constructiiGJ = {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { Cod_Constr: 'C1 - Locuință', Nr_Cad: '51201', Regim: 'P+1E', Suprafata_Constr: '115 mp' },
+            geometry: { type: 'Polygon', coordinates: [[[lon - b*2, lat - b*2], [lon - b*0.4, lat - b*2], [lon - b*0.4, lat - b*0.4], [lon - b*2, lat - b*0.4], [lon - b*2, lat - b*2]]] }
+          },
+          {
+            type: 'Feature',
+            properties: { Cod_Constr: 'C2 - Anexă', Nr_Cad: '51202', Regim: 'Parter', Suprafata_Constr: '48 mp' },
+            geometry: { type: 'Polygon', coordinates: [[[lon + b*0.5, lat - b*1.9], [lon + b*1.9, lat - b*1.9], [lon + b*1.9, lat - b*0.6], [lon + b*0.5, lat - b*0.6], [lon + b*0.5, lat - b*1.9]]] }
+          }
+        ]
+      };
+
+      applyGeoJSONToLayer(tarlaGJ, 'tarlale', false);
+      applyGeoJSONToLayer(imobileGJ, 'imobile', false);
+      applyGeoJSONToLayer(constructiiGJ, 'constructii', false);
+      await saveLayerToDB('tarlale', tarlaGJ);
+      await saveLayerToDB('imobile', imobileGJ);
+      await saveLayerToDB('constructii', constructiiGJ);
+      closeLayersModal();
+      centerOnMe();
+    }
+  </script>
+</body>
+</html>

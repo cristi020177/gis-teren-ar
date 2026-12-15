@@ -3,19 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>GIS Teren AR — Limite Cadastrale, Tarlale & Construcții</title>
+  <title>GIS Teren AR — Straturi Dinamice, Limite 3D & Cadastru</title>
   <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
   <style>
     :root {
       --bg-dark: #0b1120;
-      --panel: rgba(15, 23, 42, 0.90);
+      --panel: rgba(15, 23, 42, 0.92);
       --border: rgba(148, 163, 184, 0.28);
       --text: #f8fafc;
       --muted: #94a3b8;
-      --c-tarla: #f59e0b;
-      --c-imobil: #0ea5e9;
-      --c-constr: #f43f5e;
       --accent: #38bdf8;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -32,26 +29,17 @@
     #start-screen p { color: #cbd5e1; max-width: 360px; line-height: 1.5; margin-bottom: 24px; font-size: 0.95rem; }
     .btn-primary {
       background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff;
-      border: none; padding: 15px 28px; border-radius: 14px; font-size: 1.05rem; font-weight: 700;
+      border: none; padding: 14px 24px; border-radius: 14px; font-size: 0.98rem; font-weight: 700;
       cursor: pointer; box-shadow: 0 8px 25px rgba(2, 132, 199, 0.45);
     }
     .privacy-note { margin-top: 18px; font-size: 0.78rem; color: var(--muted); max-width: 330px; }
 
     /* Camera, AR Canvas & Map */
-    #camera-video {
-      position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; display: none;
-    }
-    #ar-canvas {
-      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: none;
-    }
-    #ar-overlay {
-      position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; display: none;
-    }
-    #map-container {
-      position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%;
-    }
+    #camera-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; display: none; }
+    #ar-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: none; }
+    #ar-overlay { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; display: none; }
+    #map-container { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; }
 
-    /* User GPS Pulsing Marker */
     .user-dot {
       width: 18px; height: 18px; background: #0284c7; border: 3px solid #fff;
       border-radius: 50%; box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.35), 0 0 14px #0284c7;
@@ -78,7 +66,6 @@
       cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
     }
 
-    /* Location Banner */
     #here-banner {
       background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(56, 189, 248, 0.45);
       border-radius: 12px; padding: 7px 12px; font-size: 0.8rem; pointer-events: auto;
@@ -86,7 +73,7 @@
     }
     #here-text { color: #e0f2fe; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* Search Bar */
+    /* Search */
     .search-box { position: relative; pointer-events: auto; }
     .search-box input {
       width: 100%; background: var(--panel); backdrop-filter: blur(10px);
@@ -106,15 +93,12 @@
     /* AR Labels */
     .ar-tag {
       position: absolute; top: 0; left: 0; will-change: transform;
-      background: rgba(15, 23, 42, 0.88); border-radius: 10px;
+      background: rgba(15, 23, 42, 0.90); border-radius: 10px;
       padding: 4px 9px; font-size: 0.74rem; white-space: nowrap;
       pointer-events: auto; cursor: pointer; text-align: center;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.55); border: 1.5px solid #38bdf8; color: #f8fafc;
     }
-    .ar-tag.tarla { border: 1.5px solid var(--c-tarla); color: #fde68a; }
-    .ar-tag.imobil { border: 1.5px solid var(--c-imobil); color: #bae6fd; }
-    .ar-tag.constr { border: 1.5px solid var(--c-constr); color: #fecdd3; }
-    .ar-tag.target { border: 2px solid #22c55e; background: rgba(6, 78, 59, 0.94); color: #fff; z-index: 10; }
+    .ar-tag.target { border: 2px solid #22c55e !important; background: rgba(6, 78, 59, 0.95); color: #fff; z-index: 10; }
     .ar-tag small { display: block; font-size: 0.66rem; opacity: 0.88; }
 
     /* Bottom Mode Switcher */
@@ -140,35 +124,48 @@
 
     /* Modals */
     .modal-backdrop {
-      position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.74);
+      position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.76);
       display: none; align-items: flex-end; justify-content: center; padding: 12px;
     }
     .modal-card {
       width: 100%; max-width: 480px; background: #0f172a;
       border: 1px solid var(--border); border-radius: 20px; padding: 18px;
-      max-height: 84vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+      max-height: 86vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.8);
     }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .modal-header h3 { font-size: 1.02rem; }
     .close-btn { background: rgba(255,255,255,0.1); border: none; color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-weight: bold; }
 
+    /* Dynamic Layer List Item */
     .layer-card {
-      background: rgba(30, 41, 59, 0.65); border: 1px solid var(--border);
-      border-radius: 14px; padding: 12px; margin-bottom: 10px;
+      background: rgba(30, 41, 59, 0.7); border: 1px solid var(--border);
+      border-radius: 14px; padding: 11px 12px; margin-bottom: 9px;
     }
-    .layer-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-    .layer-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.9rem; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
-    .layer-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.76rem; color: var(--muted); }
-    .file-label {
-      background: rgba(56, 189, 248, 0.18); border: 1px solid rgba(56, 189, 248, 0.45);
-      color: #7dd3fc; padding: 5px 9px; border-radius: 8px; cursor: pointer; font-weight: 600;
+    .layer-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .layer-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.9rem; overflow: hidden; }
+    .layer-title span.name-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dot { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; border: 1.5px solid rgba(255,255,255,0.6); }
+    .layer-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 7px; font-size: 0.75rem; color: var(--muted); }
+    .mini-btns { display: flex; gap: 5px; }
+    .mini-btn {
+      background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: #e2e8f0;
+      padding: 4px 8px; border-radius: 8px; font-size: 0.74rem; cursor: pointer; font-weight: 600;
     }
-    .file-label input { display: none; }
-    .del-layer-btn {
-      background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.45);
-      color: #fca5a5; padding: 5px 8px; border-radius: 8px; cursor: pointer; font-weight: 600;
+    .mini-btn.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+
+    /* Layer Form (Add / Edit) */
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .form-input {
+      width: 100%; background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 12px; color: #fff; font-size: 0.88rem; outline: none;
     }
+    .color-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .swatch {
+      width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+      border: 2px solid transparent; transition: transform 0.12s;
+    }
+    .swatch.active { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 10px rgba(255,255,255,0.5); }
 
     .attr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
     .attr-box { background: rgba(30, 41, 59, 0.7); padding: 8px 10px; border-radius: 10px; }
@@ -179,8 +176,8 @@
     .btn-guide { background: #059669; color: #fff; }
     .btn-gmaps { background: #2563eb; color: #fff; }
 
-    .cal-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.8rem; }
-    .cal-row input[type=range] { width: 100%; margin-top: 5px; }
+    .cal-row { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.78rem; }
+    .cal-row input[type=range] { width: 100%; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -188,9 +185,9 @@
   <!-- Start Screen -->
   <div id="start-screen">
     <h1>📐 GIS Teren AR</h1>
-    <p>Vizualizează <strong>limitele reale ale parcelelor</strong>, <strong>tarlalele</strong> și <strong>construcțiile</strong> pe Harta/Ortofotoplan 3D și suprapuse peste camera telefonului.</p>
+    <p>Încarcă oricâte <strong>straturi GeoJSON</strong> vrei (tarlale, parcele, construcții 3D, rețele) cu culori proprii și vizualizează-le în timp real pe hartă și în camera AR.</p>
     <button class="btn-primary" onclick="initApp()">Pornește GPS & Cameră</button>
-    <div class="privacy-note">🔒 100% local în browser: straturile salvate rămân în memoria telefonului tău și nu se transmit nicăieri.</div>
+    <div class="privacy-note">🔒 100% local în telefon: straturile salvate rămân în browserul tău fără server extern.</div>
   </div>
 
   <!-- Camera, AR Polygon Canvas & Labels -->
@@ -208,17 +205,17 @@
       <div id="heading-pill" class="pill">🧭 0°</div>
       <div style="display:flex; gap:5px;">
         <button id="basemap-btn" class="icon-btn" onclick="toggleBasemap()">🛰️ Satelit</button>
-        <button class="icon-btn" onclick="openLayersModal()">📚 Straturi</button>
+        <button class="icon-btn" onclick="openLayersModal()">📚 Straturi (<span id="layers-badge">0</span>)</button>
       </div>
     </div>
 
     <div id="here-banner">
-      <div id="here-text">📍 Se determină tarlaua / parcela curentă...</div>
+      <div id="here-text">📍 Se determină poziția în straturi...</div>
       <button id="clear-target-btn" style="display:none; background:#ef4444; border:none; color:#fff; border-radius:6px; padding:3px 7px; font-size:0.72rem; cursor:pointer;" onclick="clearTarget()">✕ Țintă</button>
     </div>
 
     <div class="search-box">
-      <input type="text" id="search-input" placeholder="🔍 Caută Nr. Cadastral, Tarla, Parcelă sau Proprietar..." oninput="handleSearch(this.value)" />
+      <input type="text" id="search-input" placeholder="🔍 Caută în toate straturile (Nr. Cad, Tarla, Nume...)" oninput="handleSearch(this.value)" />
       <div id="search-results"></div>
     </div>
   </div>
@@ -228,60 +225,23 @@
     <button id="btn-mode-map" class="mode-btn active" onclick="setMode('map')">🗺️ Hartă 3D</button>
     <button id="btn-mode-ar" class="mode-btn" onclick="setMode('ar')">📷 Vedere AR</button>
     <button id="btn-rotate" class="mode-btn" onclick="toggleAutoRotate()">🧭 Rotație: ON</button>
-    <button class="loc-btn" onclick="centerOnMe()" title="Centrează pe poziția mea GPS">📍 Eu</button>
+    <button class="loc-btn" onclick="centerOnMe()">📍 Eu</button>
   </div>
 
-  <!-- Layers & Settings Modal -->
+  <!-- Dynamic Layers Modal -->
   <div id="layers-modal" class="modal-backdrop" onclick="if(event.target===this) closeLayersModal()">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>📚 Manager Straturi GIS (Salvate Local)</h3>
+        <h3>📚 Straturi GIS Active</h3>
         <button class="close-btn" onclick="closeLayersModal()">✕</button>
       </div>
 
-      <div class="layer-card">
-        <div class="layer-top">
-          <div class="layer-title"><span class="dot" style="background:var(--c-tarla)"></span> 1. Tarlale cadastrale</div>
-          <input type="checkbox" id="chk-tarlale" checked onchange="toggleLayerVisibility('tarlale', this.checked)" />
-        </div>
-        <div class="layer-actions">
-          <span id="count-tarlale">0 elemente</span>
-          <div style="display:flex; gap:5px;">
-            <label class="file-label">📂 Încarcă .geojson <input type="file" accept=".geojson,.json" onchange="loadGeoJSONFile(event, 'tarlale')" /></label>
-            <button class="del-layer-btn" onclick="clearSavedLayer('tarlale')" title="Șterge stratul salvat">🗑️</button>
-          </div>
-        </div>
-      </div>
+      <div id="layers-list-container"></div>
 
-      <div class="layer-card">
-        <div class="layer-top">
-          <div class="layer-title"><span class="dot" style="background:var(--c-imobil)"></span> 2. Imobile / Parcele</div>
-          <input type="checkbox" id="chk-imobile" checked onchange="toggleLayerVisibility('imobile', this.checked)" />
-        </div>
-        <div class="layer-actions">
-          <span id="count-imobile">0 elemente</span>
-          <div style="display:flex; gap:5px;">
-            <label class="file-label">📂 Încarcă .geojson <input type="file" accept=".geojson,.json" onchange="loadGeoJSONFile(event, 'imobile')" /></label>
-            <button class="del-layer-btn" onclick="clearSavedLayer('imobile')" title="Șterge stratul salvat">🗑️</button>
-          </div>
-        </div>
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button class="btn-primary" style="flex:1; padding:11px; font-size:0.86rem;" onclick="openLayerEditor(null)">➕ Adaugă strat nou</button>
+        <button class="icon-btn" style="padding:11px; font-size:0.82rem;" onclick="generateDemoLayers()">🧪 Demo</button>
       </div>
-
-      <div class="layer-card">
-        <div class="layer-top">
-          <div class="layer-title"><span class="dot" style="background:var(--c-constr)"></span> 3. Construcții</div>
-          <input type="checkbox" id="chk-constructii" checked onchange="toggleLayerVisibility('constructii', this.checked)" />
-        </div>
-        <div class="layer-actions">
-          <span id="count-constructii">0 elemente</span>
-          <div style="display:flex; gap:5px;">
-            <label class="file-label">📂 Încarcă .geojson <input type="file" accept=".geojson,.json" onchange="loadGeoJSONFile(event, 'constructii')" /></label>
-            <button class="del-layer-btn" onclick="clearSavedLayer('constructii')" title="Șterge stratul salvat">🗑️</button>
-          </div>
-        </div>
-      </div>
-
-      <button class="btn-primary" style="width:100%; padding:11px; font-size:0.88rem; margin-top:4px;" onclick="generateDemoAroundMe()">🧪 Generează Date Demo în jurul meu</button>
 
       <div class="cal-row">
         <div style="display:flex; justify-content:space-between;">
@@ -301,11 +261,58 @@
     </div>
   </div>
 
+  <!-- Add / Edit Layer Modal -->
+  <div id="editor-modal" class="modal-backdrop" onclick="if(event.target===this) closeEditorModal()">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="editor-title">➕ Adaugă Strat GeoJSON</h3>
+        <button class="close-btn" onclick="closeEditorModal()">✕</button>
+      </div>
+
+      <div class="form-group">
+        <label>1. Numele stratului</label>
+        <input type="text" id="edit-name" class="form-input" placeholder="ex: Tarlale, Imobile, Construcții, Rețea Apă..." />
+      </div>
+
+      <div class="form-group">
+        <label>2. Culoarea stratului</label>
+        <div class="color-swatches" id="color-swatches"></div>
+      </div>
+
+      <div class="form-group">
+        <label>3. Mod afișare pe Hartă 3D</label>
+        <select id="edit-style" class="form-input" onchange="document.getElementById('height-box').style.display = this.value === '3d' ? 'block' : 'none'">
+          <option value="2d">Contur + Suprafață 2D pe sol (Tarlale / Parcele)</option>
+          <option value="3d">Volum 3D cu înălțime (Clădiri / Construcții)</option>
+        </select>
+      </div>
+
+      <div class="form-group" id="height-box" style="display:none;">
+        <label>Înălțime volum 3D (metri): <strong id="h3d-val">6 m</strong></label>
+        <input type="range" id="edit-height" min="2" max="30" value="6" oninput="document.getElementById('h3d-val').textContent=this.value+' m'" style="width:100%;" />
+      </div>
+
+      <div class="form-group">
+        <label>4. Rază maximă vizibilitate în AR: <strong id="rad-val">300 m</strong></label>
+        <input type="range" id="edit-radius" min="50" max="3000" step="50" value="300" oninput="document.getElementById('rad-val').textContent=this.value+' m'" style="width:100%;" />
+      </div>
+
+      <div class="form-group" id="file-picker-group">
+        <label>5. Fișier GeoJSON (WGS84 / EPSG:4326)</label>
+        <button type="button" class="btn-primary" style="width:100%; padding:11px; font-size:0.88rem; background:#0f766e;" onclick="triggerGeoJsonPicker()">📂 Alege fișier .geojson</button>
+        <input type="file" id="hidden-file-input" accept="application/geo+json,application/json,text/plain,.geojson,.json" style="display:none;" onchange="handleHiddenFileSelected(event)" />
+        <div id="picked-file-status" style="margin-top:6px; font-size:0.78rem; color:#7dd3fc;">Niciun fișier selectat încă</div>
+      </div>
+
+      <button class="btn-primary" style="width:100%; margin-top:6px;" onclick="saveLayerFromEditor()">💾 Salvează Stratul</button>
+    </div>
+  </div>
+
   <!-- Feature Details Modal -->
   <div id="detail-modal" class="modal-backdrop" onclick="if(event.target===this) closeDetailModal()">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="detail-title">Fișă Imobil</h3>
+        <h3 id="detail-title">Detalii Obiect</h3>
         <button class="close-btn" onclick="closeDetailModal()">✕</button>
       </div>
       <div id="detail-body"></div>
@@ -313,7 +320,7 @@
   </div>
 
   <script>
-    // State & Sensor Smoothing
+    // Global State
     let userPos = { lat: 44.4268, lon: 26.1025, acc: null };
     let hasGpsFix = false;
     let mapLoaded = false;
@@ -328,64 +335,139 @@
     let userMarker = null;
     let targetFeature = null;
     let selectedFeature = null;
+
+    // Dynamic Layers Array: [{ id, name, color, styleType ('2d'|'3d'), height3d, maxArDist, visible, geojson, features }]
+    let dynamicLayers = [];
     let arTagElements = {};
 
-    const layersData = {
-      tarlale: { visible: true, features: [], maxArDist: 1500, color: '#f59e0b', fill: 'rgba(245, 158, 11, 0.08)', lineW: 3 },
-      imobile: { visible: true, features: [], maxArDist: 250, color: '#38bdf8', fill: 'rgba(14, 165, 233, 0.16)', lineW: 2.5 },
-      constructii: { visible: true, features: [], maxArDist: 140, color: '#f43f5e', fill: 'rgba(244, 63, 94, 0.32)', lineW: 2.5 }
-    };
+    // Editor State
+    const PALETTE = ['#f59e0b', '#0ea5e9', '#f43f5e', '#10b981', '#a855f7', '#eab308', '#ec4899', '#14b8a6', '#f97316', '#6366f1'];
+    let editingLayerId = null;
+    let selectedColor = PALETTE[0];
+    let pendingGeoJSON = null;
 
-    // Persistent Local Storage (IndexedDB) so uploaded GeoJSON layers survive app close/reload
-    const DB_NAME = 'GISTerenAR_DB';
-    const STORE_NAME = 'layers';
+    // IndexedDB Persistence
+    const DB_NAME = 'GISTerenAR_DynamicDB';
+    const STORE_NAME = 'dynamic_layers';
 
     function openDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
-        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
     }
 
-    async function saveLayerToDB(key, geojsonObj) {
+    async function persistLayer(layerObj) {
       try {
         const db = await openDB();
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(geojsonObj, key);
-      } catch (e) { console.warn('IndexedDB save error:', e); }
+        // Store clean serializable object without runtime DOM refs
+        const toSave = {
+          id: layerObj.id,
+          name: layerObj.name,
+          color: layerObj.color,
+          styleType: layerObj.styleType,
+          height3d: layerObj.height3d,
+          maxArDist: layerObj.maxArDist,
+          visible: layerObj.visible,
+          geojson: layerObj.geojson
+        };
+        tx.objectStore(STORE_NAME).put(toSave);
+      } catch (e) { console.warn(e); }
     }
 
-    async function deleteLayerFromDB(key) {
+    async function removeLayerFromDB(id) {
       try {
         const db = await openDB();
         const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).delete(key);
+        tx.objectStore(STORE_NAME).delete(id);
       } catch (e) {}
     }
 
-    async function restoreLayersFromDB() {
+    async function loadAllLayersFromDB() {
       try {
         const db = await openDB();
         const tx = db.transaction(STORE_NAME, 'readonly');
-        const store = tx.objectStore(STORE_NAME);
-        ['tarlale', 'imobile', 'constructii'].forEach(key => {
-          const req = store.get(key);
-          req.onsuccess = () => {
-            if (req.result) applyGeoJSONToLayer(req.result, key, false);
-          };
-        });
-      } catch (e) { console.warn('IndexedDB restore error:', e); }
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => {
+          const saved = req.result || [];
+          saved.forEach(item => addOrUpdateRuntimeLayer(item, false));
+          renderLayersListUI();
+        };
+      } catch (e) { console.warn(e); }
     }
 
+    // Initialize App
     function initApp() {
       document.getElementById('start-screen').style.display = 'none';
+      buildColorSwatches();
       initMap();
       startGPS();
       startSensors();
     }
 
+    function buildColorSwatches() {
+      const container = document.getElementById('color-swatches');
+      container.innerHTML = PALETTE.map(c =>
+        `<div class="swatch ${c === selectedColor ? 'active' : ''}" style="background:${c}" onclick="pickColor('${c}', this)"></div>`
+      ).join('') + `<input type="color" value="${selectedColor}" onchange="pickColor(this.value, null)" style="width:30px;height:30px;border:none;background:none;cursor:pointer;" title="Altă culoare" />`;
+    }
+
+    function pickColor(hex, el) {
+      selectedColor = hex;
+      document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+      if (el) el.classList.add('active');
+    }
+
+    // Direct File Picker (Avoids Android Camera prompt when possible)
+    async function triggerGeoJsonPicker() {
+      if (window.showOpenFilePicker) {
+        try {
+          const [handle] = await window.showOpenFilePicker({
+            multiple: false,
+            types: [{
+              description: 'Fișiere GIS GeoJSON',
+              accept: { 'application/geo+json': ['.geojson', '.json'], 'text/plain': ['.geojson', '.json'] }
+            }]
+          });
+          const file = await handle.getFile();
+          readGeoJsonFileObject(file);
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+        }
+      }
+      document.getElementById('hidden-file-input').click();
+    }
+
+    function handleHiddenFileSelected(e) {
+      const file = e.target.files[0];
+      if (file) readGeoJsonFileObject(file);
+      e.target.value = '';
+    }
+
+    function readGeoJsonFileObject(file) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const gj = JSON.parse(ev.target.result);
+          if (!gj.features || !Array.isArray(gj.features)) throw new Error('Invalid');
+          pendingGeoJSON = gj;
+          document.getElementById('picked-file-status').textContent = `✅ ${file.name} (${gj.features.length} obiecte)`;
+          const nameInput = document.getElementById('edit-name');
+          if (!nameInput.value.trim()) {
+            nameInput.value = file.name.replace(/\.(geojson|json)$/i, '');
+          }
+        } catch (err) {
+          alert('Fișierul nu este un GeoJSON valid (EPSG:4326 / WGS84).');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // MapLibre Setup
     function initMap() {
       map = new maplibregl.Map({
         container: 'map-container',
@@ -417,40 +499,12 @@
 
       map.on('load', async () => {
         mapLoaded = true;
-        ['tarlale', 'imobile', 'constructii'].forEach(key => {
-          map.addSource(key, { type: 'geojson', data: emptyFC() });
-        });
-
-        map.addLayer({ id: 'tarlale-fill', type: 'fill', source: 'tarlale', paint: { 'fill-color': '#f59e0b', 'fill-opacity': 0.08 } });
-        map.addLayer({ id: 'tarlale-line', type: 'line', source: 'tarlale', paint: { 'line-color': '#f59e0b', 'line-width': 3 } });
-
-        map.addLayer({ id: 'imobile-fill', type: 'fill', source: 'imobile', paint: { 'fill-color': '#0ea5e9', 'fill-opacity': 0.18 } });
-        map.addLayer({ id: 'imobile-line', type: 'line', source: 'imobile', paint: { 'line-color': '#0284c7', 'line-width': 2.2 } });
-
-        map.addLayer({
-          id: 'constructii-fill', type: 'fill-extrusion', source: 'constructii',
-          paint: { 'fill-extrusion-color': '#f43f5e', 'fill-extrusion-height': 6, 'fill-extrusion-opacity': 0.78 }
-        });
-
-        ['constructii-fill', 'imobile-fill', 'tarlale-fill'].forEach(layerId => {
-          map.on('click', layerId, (e) => {
-            if (e.features && e.features.length > 0) {
-              openFeatureDetail(e.features[0], layerId.split('-')[0]);
-            }
-          });
-        });
-
         const el = document.createElement('div');
         el.className = 'user-dot';
         userMarker = new maplibregl.Marker({ element: el }).setLngLat([userPos.lon, userPos.lat]).addTo(map);
 
-        // Restore previously saved layers from phone storage
-        await restoreLayersFromDB();
-
-        // If GPS already got a fix before map finished loading, fly to user immediately
-        if (hasGpsFix) {
-          centerOnMe();
-        }
+        await loadAllLayersFromDB();
+        if (hasGpsFix) centerOnMe();
       });
     }
 
@@ -468,8 +522,193 @@
       document.getElementById('basemap-btn').textContent = isSatellite ? '🗺️ Hartă' : '🛰️ Satelit';
     }
 
-    function emptyFC() { return { type: 'FeatureCollection', features: [] }; }
+    // Add / Update Dynamic Layer on Map + Runtime Memory
+    function addOrUpdateRuntimeLayer(cfg, shouldPersist = true) {
+      const preparedFeatures = (cfg.geojson.features || []).map((f, idx) => {
+        const centroid = computeCentroid(f.geometry);
+        return { ...f, _centroid: centroid, _layerId: cfg.id, _layerName: cfg.name, _id: `${cfg.id}_${idx}` };
+      }).filter(f => f._centroid !== null);
 
+      const existingIdx = dynamicLayers.findIndex(l => l.id === cfg.id);
+      const layerObj = { ...cfg, features: preparedFeatures };
+
+      if (existingIdx >= 0) dynamicLayers[existingIdx] = layerObj;
+      else dynamicLayers.push(layerObj);
+
+      syncLayerToMapLibre(layerObj);
+      rebuildARTags();
+      renderLayersListUI();
+      updateWhereAmI();
+
+      if (shouldPersist) persistLayer(layerObj);
+    }
+
+    function syncLayerToMapLibre(layerObj) {
+      if (!map || !mapLoaded) return;
+      const srcId = `src_${layerObj.id}`;
+      const fillId = `fill_${layerObj.id}`;
+      const lineId = `line_${layerObj.id}`;
+      const extId = `ext_${layerObj.id}`;
+
+      // Remove old sub-layers if style changed
+      [fillId, lineId, extId].forEach(lid => { if (map.getLayer(lid)) map.removeLayer(lid); });
+
+      const fc = { type: 'FeatureCollection', features: layerObj.features };
+      if (map.getSource(srcId)) {
+        map.getSource(srcId).setData(fc);
+      } else {
+        map.addSource(srcId, { type: 'geojson', data: fc });
+      }
+
+      const vis = layerObj.visible ? 'visible' : 'none';
+
+      if (layerObj.styleType === '3d') {
+        map.addLayer({
+          id: extId, type: 'fill-extrusion', source: srcId,
+          layout: { visibility: vis },
+          paint: {
+            'fill-extrusion-color': layerObj.color,
+            'fill-extrusion-height': Number(layerObj.height3d) || 6,
+            'fill-extrusion-opacity': 0.78
+          }
+        });
+        map.on('click', extId, (e) => {
+          if (e.features && e.features.length) openFeatureDetail(e.features[0], layerObj);
+        });
+      } else {
+        map.addLayer({
+          id: fillId, type: 'fill', source: srcId,
+          layout: { visibility: vis },
+          paint: { 'fill-color': layerObj.color, 'fill-opacity': 0.14 }
+        });
+        map.addLayer({
+          id: lineId, type: 'line', source: srcId,
+          layout: { visibility: vis },
+          paint: { 'line-color': layerObj.color, 'line-width': 2.6 }
+        });
+        map.on('click', fillId, (e) => {
+          if (e.features && e.features.length) openFeatureDetail(e.features[0], layerObj);
+        });
+      }
+    }
+
+    function toggleDynamicLayerVisibility(id, isVisible) {
+      const layer = dynamicLayers.find(l => l.id === id);
+      if (!layer) return;
+      layer.visible = isVisible;
+      const vis = isVisible ? 'visible' : 'none';
+      if (map && mapLoaded) {
+        [`fill_${id}`, `line_${id}`, `ext_${id}`].forEach(lid => {
+          if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', vis);
+        });
+      }
+      persistLayer(layer);
+    }
+
+    async function deleteDynamicLayer(id) {
+      const idx = dynamicLayers.findIndex(l => l.id === id);
+      if (idx === -1) return;
+      if (map && mapLoaded) {
+        [`fill_${id}`, `line_${id}`, `ext_${id}`].forEach(lid => { if (map.getLayer(lid)) map.removeLayer(lid); });
+        if (map.getSource(`src_${id}`)) map.removeSource(`src_${id}`);
+      }
+      dynamicLayers.splice(idx, 1);
+      await removeLayerFromDB(id);
+      rebuildARTags();
+      renderLayersListUI();
+      updateWhereAmI();
+    }
+
+    function renderLayersListUI() {
+      document.getElementById('layers-badge').textContent = dynamicLayers.length;
+      const box = document.getElementById('layers-list-container');
+      if (dynamicLayers.length === 0) {
+        box.innerHTML = `<div style="text-align:center; padding:18px; color:var(--muted); font-size:0.85rem;">Nu ai niciun strat încărcat. Apasă <strong>➕ Adaugă strat nou</strong> sau <strong>🧪 Demo</strong>.</div>`;
+        return;
+      }
+
+      box.innerHTML = dynamicLayers.map(l => `
+        <div class="layer-card">
+          <div class="layer-top">
+            <div class="layer-title">
+              <span class="dot" style="background:${l.color}"></span>
+              <span class="name-txt">${l.name}</span>
+            </div>
+            <input type="checkbox" ${l.visible ? 'checked' : ''} onchange="toggleDynamicLayerVisibility('${l.id}', this.checked)" />
+          </div>
+          <div class="layer-meta">
+            <span>${l.features.length} elem • ${l.styleType === '3d' ? '3D (' + l.height3d + 'm)' : '2D'} • AR ${l.maxArDist}m</span>
+            <div class="mini-btns">
+              <button class="mini-btn" onclick="openLayerEditor('${l.id}')">✏️ Editează</button>
+              <button class="mini-btn danger" onclick="deleteDynamicLayer('${l.id}')">🗑️ Șterge</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Layer Editor Modal (Create or Edit)
+    function openLayerEditor(layerId) {
+      editingLayerId = layerId;
+      pendingGeoJSON = null;
+
+      if (layerId) {
+        const l = dynamicLayers.find(x => x.id === layerId);
+        document.getElementById('editor-title').textContent = `✏️ Editează: ${l.name}`;
+        document.getElementById('edit-name').value = l.name;
+        selectedColor = l.color;
+        document.getElementById('edit-style').value = l.styleType;
+        document.getElementById('height-box').style.display = l.styleType === '3d' ? 'block' : 'none';
+        document.getElementById('edit-height').value = l.height3d || 6;
+        document.getElementById('h3d-val').textContent = (l.height3d || 6) + ' m';
+        document.getElementById('edit-radius').value = l.maxArDist || 300;
+        document.getElementById('rad-val').textContent = (l.maxArDist || 300) + ' m';
+        document.getElementById('picked-file-status').textContent = `Fișier actual: ${l.features.length} obiecte (opțional poți alege alt fișier)`;
+      } else {
+        document.getElementById('editor-title').textContent = '➕ Adaugă Strat GeoJSON';
+        document.getElementById('edit-name').value = '';
+        selectedColor = PALETTE[dynamicLayers.length % PALETTE.length];
+        document.getElementById('edit-style').value = '2d';
+        document.getElementById('height-box').style.display = 'none';
+        document.getElementById('edit-height').value = 6;
+        document.getElementById('h3d-val').textContent = '6 m';
+        document.getElementById('edit-radius').value = 300;
+        document.getElementById('rad-val').textContent = '300 m';
+        document.getElementById('picked-file-status').textContent = 'Niciun fișier selectat încă';
+      }
+
+      buildColorSwatches();
+      document.getElementById('editor-modal').style.display = 'flex';
+    }
+
+    function closeEditorModal() { document.getElementById('editor-modal').style.display = 'none'; }
+
+    function saveLayerFromEditor() {
+      const name = document.getElementById('edit-name').value.trim() || `Strat ${dynamicLayers.length + 1}`;
+      const styleType = document.getElementById('edit-style').value;
+      const height3d = Number(document.getElementById('edit-height').value) || 6;
+      const maxArDist = Number(document.getElementById('edit-radius').value) || 300;
+
+      if (editingLayerId) {
+        const existing = dynamicLayers.find(l => l.id === editingLayerId);
+        const geojson = pendingGeoJSON || existing.geojson;
+        addOrUpdateRuntimeLayer({
+          ...existing, name, color: selectedColor, styleType, height3d, maxArDist, geojson
+        }, true);
+      } else {
+        if (!pendingGeoJSON) {
+          alert('Te rog selectează mai întâi un fișier .geojson!');
+          return;
+        }
+        const id = 'lyr_' + Date.now();
+        addOrUpdateRuntimeLayer({
+          id, name, color: selectedColor, styleType, height3d, maxArDist, visible: true, geojson: pendingGeoJSON
+        }, true);
+      }
+      closeEditorModal();
+    }
+
+    // GPS & Sensors
     function startGPS() {
       if (!navigator.geolocation) return;
       let centeredOnce = false;
@@ -510,12 +749,8 @@
         if (typeof e.webkitCompassHeading === 'number') rawHeading = e.webkitCompassHeading;
         else if (e.alpha !== null) rawHeading = (360 - e.alpha) % 360;
 
-        if (rawHeading !== null) {
-          targetHeading = (rawHeading + compassOffset + 360) % 360;
-        }
-        if (typeof e.beta === 'number') {
-          targetPitch = Math.max(20, Math.min(130, e.beta));
-        }
+        if (rawHeading !== null) targetHeading = (rawHeading + compassOffset + 360) % 360;
+        if (typeof e.beta === 'number') targetPitch = Math.max(20, Math.min(130, e.beta));
       };
 
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -526,7 +761,6 @@
         window.addEventListener('deviceorientationabsolute', e => handleOrientation(e, true), true);
         window.addEventListener('deviceorientation', e => handleOrientation(e, false), true);
       }
-
       requestAnimationFrame(renderLoop);
     }
 
@@ -584,78 +818,17 @@
       document.getElementById('btn-rotate').textContent = `🧭 Rotație: ${autoRotateMap ? 'ON' : 'OFF'}`;
     }
 
-    function loadGeoJSONFile(event, layerKey) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          const gj = JSON.parse(e.target.result);
-          applyGeoJSONToLayer(gj, layerKey, true);
-          await saveLayerToDB(layerKey, gj);
-        } catch (err) {
-          alert('Fișier GeoJSON invalid. Exportă stratul în format GeoJSON (EPSG:4326 / WGS84).');
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    function applyGeoJSONToLayer(gj, layerKey, flyToFeature) {
-      const features = (gj.features || []).map((f, idx) => {
-        const centroid = computeCentroid(f.geometry);
-        return { ...f, _centroid: centroid, _layer: layerKey, _id: `${layerKey}_${idx}` };
-      }).filter(f => f._centroid !== null);
-
-      layersData[layerKey].features = features;
-      document.getElementById(`count-${layerKey}`).textContent = `${features.length} elemente`;
-      rebuildARTags();
-
-      if (map && map.getSource(layerKey)) {
-        map.getSource(layerKey).setData({ type: 'FeatureCollection', features });
-      }
-      // Fly to feature only if user doesn't have GPS fix yet
-      if (flyToFeature && !hasGpsFix && features.length > 0 && map) {
-        map.flyTo({ center: [features[0]._centroid.lon, features[0]._centroid.lat], zoom: 16 });
-      }
-      updateWhereAmI();
-    }
-
-    async function clearSavedLayer(layerKey) {
-      await deleteLayerFromDB(layerKey);
-      layersData[layerKey].features = [];
-      document.getElementById(`count-${layerKey}`).textContent = '0 elemente';
-      rebuildARTags();
-      if (map && map.getSource(layerKey)) {
-        map.getSource(layerKey).setData(emptyFC());
-      }
-      updateWhereAmI();
-    }
-
-    function toggleLayerVisibility(layerKey, isVisible) {
-      layersData[layerKey].visible = isVisible;
-      const vis = isVisible ? 'visible' : 'none';
-      if (!map) return;
-      if (layerKey === 'tarlale') {
-        map.setLayoutProperty('tarlale-fill', 'visibility', vis);
-        map.setLayoutProperty('tarlale-line', 'visibility', vis);
-      } else if (layerKey === 'imobile') {
-        map.setLayoutProperty('imobile-fill', 'visibility', vis);
-        map.setLayoutProperty('imobile-line', 'visibility', vis);
-      } else if (layerKey === 'constructii') {
-        map.setLayoutProperty('constructii-fill', 'visibility', vis);
-      }
-    }
-
+    // AR Tags & Ground-Plane Rendering
     function rebuildARTags() {
       const overlay = document.getElementById('ar-overlay');
       overlay.innerHTML = '';
       arTagElements = {};
 
-      ['tarlale', 'imobile', 'constructii'].forEach(layerKey => {
-        const cls = layerKey === 'tarlale' ? 'tarla' : (layerKey === 'imobile' ? 'imobil' : 'constr');
-        layersData[layerKey].features.forEach(f => {
+      dynamicLayers.forEach(layer => {
+        layer.features.forEach(f => {
           const div = document.createElement('div');
-          div.className = `ar-tag ${cls}`;
+          div.className = 'ar-tag';
+          div.style.borderColor = layer.color;
           div.style.display = 'none';
           div.onclick = () => selectFeatureById(f._id);
           overlay.appendChild(div);
@@ -664,9 +837,16 @@
       });
     }
 
+    function hexToRgba(hex, alpha) {
+      const clean = hex.replace('#', '');
+      const num = parseInt(clean, 16);
+      const r = (num >> 16) & 255, g = (num >> 8) & 255, b = num & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
     function projectGroundPoint(lat, lon, w, h, fovH, fovV) {
       const dist = haversine(userPos.lat, userPos.lon, lat, lon);
-      if (dist < 1 || dist > 3000) return null;
+      if (dist < 1 || dist > 4000) return null;
 
       const az = bearing(userPos.lat, userPos.lon, lat, lon);
       const dAzRad = (((az - smoothHeading + 540) % 360) - 180) * Math.PI / 180;
@@ -695,10 +875,7 @@
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
       ctx.closePath();
 
-      if (fillColor) {
-        ctx.fillStyle = fillColor;
-        ctx.fill();
-      }
+      if (fillColor) { ctx.fillStyle = fillColor; ctx.fill(); }
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = lineW;
       ctx.stroke();
@@ -731,9 +908,7 @@
         const fovH = 60 * Math.PI / 180;
         const fovV = fovH * (h / w);
 
-        ['tarlale', 'imobile', 'constructii'].forEach(layerKey => {
-          const layer = layersData[layerKey];
-
+        dynamicLayers.forEach(layer => {
           layer.features.forEach(f => {
             const tag = arTagElements[f._id];
             if (!layer.visible) {
@@ -749,8 +924,8 @@
             }
 
             const stroke = isTarget ? '#22c55e' : layer.color;
-            const fill = isTarget ? 'rgba(34, 197, 94, 0.25)' : layer.fill;
-            const lw = isTarget ? 4 : layer.lineW;
+            const fill = isTarget ? 'rgba(34, 197, 94, 0.25)' : hexToRgba(layer.color, layer.styleType === '3d' ? 0.28 : 0.12);
+            const lw = isTarget ? 4 : 2.6;
 
             if (f.geometry.type === 'Polygon') {
               drawPolygonRingOnCanvas(ctx, f.geometry.coordinates[0], w, h, fovH, fovV, stroke, fill, lw);
@@ -764,7 +939,7 @@
               const proj = projectGroundPoint(f._centroid.lat, f._centroid.lon, w, h, fovH, fovV);
               if (proj && proj.x > -80 && proj.x < w + 80 && proj.y > 40 && proj.y < h - 40) {
                 const distTxt = dist >= 1000 ? `${(dist/1000).toFixed(1)} km` : `${Math.round(dist)} m`;
-                tag.innerHTML = `<strong>${getFeatureLabel(f, layerKey)}</strong><small>${distTxt}</small>`;
+                tag.innerHTML = `<strong>${getFeatureLabel(f)}</strong><small>${layer.name} • ${distTxt}</small>`;
                 tag.classList.toggle('target', Boolean(isTarget));
                 tag.style.display = 'block';
                 tag.style.transform = `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%)`;
@@ -779,6 +954,7 @@
       requestAnimationFrame(renderLoop);
     }
 
+    // Geometry & Attribute Helpers
     function computeCentroid(geom) {
       if (!geom) return null;
       let coords = [];
@@ -809,35 +985,30 @@
       return false;
     }
 
+    function getFeatureLabel(f) {
+      const p = f.properties || {};
+      return p.Nr_Cad || p.NR_CAD || p.CAD || p.Tarla || p.TARLA || p.Cod_Constr || p.Parcela || p.Nume || p.nume || p.name || p.ID || Object.values(p)[0] || 'Obiect';
+    }
+
     function updateWhereAmI() {
-      const found = [];
-      const t = layersData.tarlale.features.find(f => isPointInFeature(userPos.lon, userPos.lat, f.geometry));
-      if (t) found.push(`Tarla: ${getFeatureLabel(t, 'tarlale')}`);
-
-      const im = layersData.imobile.features.find(f => isPointInFeature(userPos.lon, userPos.lat, f.geometry));
-      if (im) found.push(`Imobil: ${getFeatureLabel(im, 'imobile')}`);
-
-      const c = layersData.constructii.features.find(f => isPointInFeature(userPos.lon, userPos.lat, f.geometry));
-      if (c) found.push(`Constr: ${getFeatureLabel(c, 'constructii')}`);
-
       const banner = document.getElementById('here-text');
       if (targetFeature) {
         const d = Math.round(haversine(userPos.lat, userPos.lon, targetFeature._centroid.lat, targetFeature._centroid.lon));
         const b = Math.round(bearing(userPos.lat, userPos.lon, targetFeature._centroid.lat, targetFeature._centroid.lon));
-        banner.textContent = `🎯 Țintă: ${getFeatureLabel(targetFeature, targetFeature._layer)} • ${d}m (${b}°)`;
-      } else if (found.length > 0) {
-        banner.textContent = `📍 Ești în: ${found.join(' • ')}`;
-      } else {
-        banner.textContent = '📍 În afara poligoanelor (deschide 📚 Straturi)';
+        banner.textContent = `🎯 Țintă: ${getFeatureLabel(targetFeature)} • ${d}m (${b}°)`;
+        return;
       }
-    }
 
-    function getFeatureLabel(f, layerKey) {
-      const p = f.properties || {};
-      if (layerKey === 'tarlale') return p.Tarla || p.TARLA || p.Nr_Tarla || p.name || p.nume || 'Tarla';
-      if (layerKey === 'imobile') return p.Nr_Cad || p.NR_CAD || p.CAD || p.Parcela || p.name || p.nume || 'Imobil';
-      if (layerKey === 'constructii') return p.Cod_Constr || p.NR_CONSTR || p.Destinatie || p.name || 'C1';
-      return 'Obiect';
+      const found = [];
+      dynamicLayers.forEach(layer => {
+        if (!layer.visible) return;
+        const hit = layer.features.find(f => isPointInFeature(userPos.lon, userPos.lat, f.geometry));
+        if (hit) found.push(`${layer.name}: ${getFeatureLabel(hit)}`);
+      });
+
+      banner.textContent = found.length > 0
+        ? `📍 Ești în: ${found.join(' • ')}`
+        : '📍 În afara poligoanelor (deschide 📚 Straturi)';
     }
 
     function haversine(lat1, lon1, lat2, lon2) {
@@ -855,24 +1026,25 @@
       return (toDeg(Math.atan2(y, x)) + 360) % 360;
     }
 
+    // Search Across All Dynamic Layers
     function handleSearch(q) {
       const box = document.getElementById('search-results');
       const term = q.trim().toLowerCase();
       if (!term) { box.style.display = 'none'; return; }
 
       const matches = [];
-      ['imobile', 'tarlale', 'constructii'].forEach(layerKey => {
-        layersData[layerKey].features.forEach(f => {
-          if (JSON.stringify(f.properties || {}).toLowerCase().includes(term)) matches.push(f);
+      dynamicLayers.forEach(layer => {
+        layer.features.forEach(f => {
+          if (JSON.stringify(f.properties || {}).toLowerCase().includes(term)) matches.push({ f, layer });
         });
       });
 
       box.innerHTML = matches.length === 0
         ? `<div class="search-item" style="color:var(--muted);">Niciun rezultat pentru "${q}"</div>`
-        : matches.slice(0, 15).map(f => {
+        : matches.slice(0, 15).map(({ f, layer }) => {
             const d = Math.round(haversine(userPos.lat, userPos.lon, f._centroid.lat, f._centroid.lon));
             return `<div class="search-item" onclick="selectFeatureById('${f._id}')">
-              <span><strong>${getFeatureLabel(f, f._layer)}</strong> <small style="color:var(--muted);">(${f._layer})</small></span>
+              <span><strong>${getFeatureLabel(f)}</strong> <small style="color:${layer.color};">(${layer.name})</small></span>
               <span style="color:var(--accent); font-weight:600;">${d} m</span>
             </div>`;
           }).join('');
@@ -881,16 +1053,17 @@
 
     function selectFeatureById(id) {
       document.getElementById('search-results').style.display = 'none';
-      for (const k of ['tarlale', 'imobile', 'constructii']) {
-        const f = layersData[k].features.find(item => item._id === id);
-        if (f) { openFeatureDetail(f, k); return; }
+      for (const layer of dynamicLayers) {
+        const f = layer.features.find(item => item._id === id);
+        if (f) { openFeatureDetail(f, layer); return; }
       }
     }
 
-    function openFeatureDetail(f, layerKey) {
+    function openFeatureDetail(f, layerObj) {
       selectedFeature = f;
       const props = f.properties || {};
-      document.getElementById('detail-title').textContent = `${layerKey.toUpperCase()}: ${getFeatureLabel(f, layerKey)}`;
+      const lName = layerObj ? layerObj.name : (f._layerName || 'Strat');
+      document.getElementById('detail-title').textContent = `${lName}: ${getFeatureLabel(f)}`;
 
       let gridHtml = '<div class="attr-grid">';
       const keys = Object.keys(props);
@@ -930,75 +1103,87 @@
       window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`, '_blank');
     }
 
-    function openLayersModal() { document.getElementById('layers-modal').style.display = 'flex'; }
+    function openLayersModal() { renderLayersListUI(); document.getElementById('layers-modal').style.display = 'flex'; }
     function closeLayersModal() { document.getElementById('layers-modal').style.display = 'none'; }
     function closeDetailModal() { document.getElementById('detail-modal').style.display = 'none'; }
 
-    async function generateDemoAroundMe() {
+    // Demo Generator using Dynamic Layers
+    function generateDemoLayers() {
       const lat = userPos.lat, lon = userPos.lon;
       const d = 0.0005;
-
-      const tarlaGJ = {
-        type: 'FeatureCollection',
-        features: [{
-          type: 'Feature',
-          properties: { Tarla: 'T 42', Zona: 'Extravilan Nord', Suprafata_ha: '18.4 ha' },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [[[lon - d*2, lat - d*2], [lon + d*2, lat - d*2], [lon + d*2, lat + d*2], [lon - d*2, lat + d*2], [lon - d*2, lat - d*2]]]
-          }
-        }]
-      };
-
-      const imobileGJ = {
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            properties: { Nr_Cad: '51201', Tarla: 'T 42', Parcela: 'P 1', Suprafata: '1250 mp', Folosinta: 'CC', Proprietar: 'Popescu Ion' },
-            geometry: { type: 'Polygon', coordinates: [[[lon - d, lat - d], [lon, lat - d], [lon, lat], [lon - d, lat], [lon - d, lat - d]]] }
-          },
-          {
-            type: 'Feature',
-            properties: { Nr_Cad: '51202', Tarla: 'T 42', Parcela: 'P 2', Suprafata: '1420 mp', Folosinta: 'CC', Proprietar: 'Ionescu Maria' },
-            geometry: { type: 'Polygon', coordinates: [[[lon, lat - d], [lon + d, lat - d], [lon + d, lat], [lon, lat], [lon, lat - d]]] }
-          },
-          {
-            type: 'Feature',
-            properties: { Nr_Cad: '51203', Tarla: 'T 42', Parcela: 'P 3', Suprafata: '2100 mp', Folosinta: 'A', Proprietar: 'Domeniul Public UAT' },
-            geometry: { type: 'Polygon', coordinates: [[[lon - d, lat], [lon, lat], [lon, lat + d], [lon - d, lat + d], [lon - d, lat]]] }
-          },
-          {
-            type: 'Feature',
-            properties: { Nr_Cad: '51204', Tarla: 'T 42', Parcela: 'P 4', Suprafata: '980 mp', Folosinta: 'V', Proprietar: 'Georgescu Vasile' },
-            geometry: { type: 'Polygon', coordinates: [[[lon, lat], [lon + d, lat], [lon + d, lat + d], [lon, lat + d], [lon, lat]]] }
-          }
-        ]
-      };
-
       const b = d * 0.38;
-      const constructiiGJ = {
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            properties: { Cod_Constr: 'C1 - Locuință', Nr_Cad: '51201', Regim: 'P+1E', Suprafata_Constr: '115 mp' },
-            geometry: { type: 'Polygon', coordinates: [[[lon - b*2, lat - b*2], [lon - b*0.4, lat - b*2], [lon - b*0.4, lat - b*0.4], [lon - b*2, lat - b*0.4], [lon - b*2, lat - b*2]]] }
-          },
-          {
-            type: 'Feature',
-            properties: { Cod_Constr: 'C2 - Anexă', Nr_Cad: '51202', Regim: 'Parter', Suprafata_Constr: '48 mp' },
-            geometry: { type: 'Polygon', coordinates: [[[lon + b*0.5, lat - b*1.9], [lon + b*1.9, lat - b*1.9], [lon + b*1.9, lat - b*0.6], [lon + b*0.5, lat - b*0.6], [lon + b*0.5, lat - b*1.9]]] }
-          }
-        ]
-      };
 
-      applyGeoJSONToLayer(tarlaGJ, 'tarlale', false);
-      applyGeoJSONToLayer(imobileGJ, 'imobile', false);
-      applyGeoJSONToLayer(constructiiGJ, 'constructii', false);
-      await saveLayerToDB('tarlale', tarlaGJ);
-      await saveLayerToDB('imobile', imobileGJ);
-      await saveLayerToDB('constructii', constructiiGJ);
+      addOrUpdateRuntimeLayer({
+        id: 'demo_tarlale',
+        name: 'Tarlale cadastrale',
+        color: '#f59e0b',
+        styleType: '2d',
+        height3d: 0,
+        maxArDist: 1500,
+        visible: true,
+        geojson: {
+          type: 'FeatureCollection',
+          features: [{
+            type: 'Feature',
+            properties: { Tarla: 'T 42', Zona: 'Extravilan Nord', Suprafata_ha: '18.4 ha' },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [[[lon - d*2, lat - d*2], [lon + d*2, lat - d*2], [lon + d*2, lat + d*2], [lon - d*2, lat + d*2], [lon - d*2, lat - d*2]]]
+            }
+          }]
+        }
+      }, true);
+
+      addOrUpdateRuntimeLayer({
+        id: 'demo_imobile',
+        name: 'Imobile / Parcele',
+        color: '#0ea5e9',
+        styleType: '2d',
+        height3d: 0,
+        maxArDist: 250,
+        visible: true,
+        geojson: {
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { Nr_Cad: '51201', Tarla: 'T 42', Parcela: 'P 1', Suprafata: '1250 mp', Proprietar: 'Popescu Ion' },
+              geometry: { type: 'Polygon', coordinates: [[[lon - d, lat - d], [lon, lat - d], [lon, lat], [lon - d, lat], [lon - d, lat - d]]] }
+            },
+            {
+              type: 'Feature',
+              properties: { Nr_Cad: '51202', Tarla: 'T 42', Parcela: 'P 2', Suprafata: '1420 mp', Proprietar: 'Ionescu Maria' },
+              geometry: { type: 'Polygon', coordinates: [[[lon, lat - d], [lon + d, lat - d], [lon + d, lat], [lon, lat], [lon, lat - d]]] }
+            }
+          ]
+        }
+      }, true);
+
+      addOrUpdateRuntimeLayer({
+        id: 'demo_constructii',
+        name: 'Construcții 3D',
+        color: '#f43f5e',
+        styleType: '3d',
+        height3d: 7,
+        maxArDist: 140,
+        visible: true,
+        geojson: {
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { Cod_Constr: 'C1 - Locuință', Nr_Cad: '51201', Regim: 'P+1E', Suprafata: '115 mp' },
+              geometry: { type: 'Polygon', coordinates: [[[lon - b*2, lat - b*2], [lon - b*0.4, lat - b*2], [lon - b*0.4, lat - b*0.4], [lon - b*2, lat - b*0.4], [lon - b*2, lat - b*2]]] }
+            },
+            {
+              type: 'Feature',
+              properties: { Cod_Constr: 'C2 - Anexă', Nr_Cad: '51202', Regim: 'Parter', Suprafata: '48 mp' },
+              geometry: { type: 'Polygon', coordinates: [[[lon + b*0.5, lat - b*1.9], [lon + b*1.9, lat - b*1.9], [lon + b*1.9, lat - b*0.6], [lon + b*0.5, lat - b*0.6], [lon + b*0.5, lat - b*1.9]]] }
+            }
+          ]
+        }
+      }, true);
+
       closeLayersModal();
       centerOnMe();
     }
